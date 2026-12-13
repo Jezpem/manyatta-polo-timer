@@ -70,12 +70,15 @@ header button{flex:none}
 .ctl{display:grid;gap:8px;margin-top:12px}
 #go{min-height:76px;font:800 30px/1 "Barlow Condensed",sans-serif;background:var(--ink);color:var(--bg);border:0}
 #go.stopnow{background:var(--red);color:#fff}
+#hc{background:var(--gold);color:#1b1300;border:0;font:800 24px/1 "Barlow Condensed",sans-serif;min-height:64px;display:none}
+.field.due{box-shadow:0 0 0 5px var(--gold) inset}
 #out{background:var(--gold);color:#1b1300;border:0;font:800 22px/1 "Barlow Condensed",sans-serif;min-height:58px;display:none}
 #endBox{display:none;gap:8px}
 .cap{font-size:13px;color:var(--mut);margin:4px 2px -2px}
 </style>
 <section class="ctl">
   <button id="go">Throw in</button>
+  <button id="hc">Horse change now</button>
   <button id="out">Ball out: end chukka</button>
   <div class="row" id="endBox"><button id="ot">Add extra chukka (tie)</button></div>
   <div class="cap">Roll the clock back or forward</div>
@@ -165,8 +168,9 @@ input[type=color]{padding:4px}
   </div>
   <h3>Mid-chukka horse change</h3>
   <span class="chk"><input id="iMid" type="checkbox"> Break in each chukka to change horses</span>
+  <p class="hint">At this time a warning sounds and the clock keeps running. Tap "Horse change now" at the next stoppage to start the break.</p>
   <div class="grid">
-    <label>Break at chukka time (m:ss)<input id="iMidAt" inputmode="decimal"></label>
+    <label>Horse change due at (m:ss)<input id="iMidAt" inputmode="decimal"></label>
     <label>Break length (m:ss)<input id="iMidLen" inputmode="decimal"></label>
   </div>
   <h3>Breaks between chukkas</h3>
@@ -226,21 +230,21 @@ const FX=[['Sun 9.30 Martin Kesier','JW Seagon','Sanlam'],['Sun 10am Moi Cup','N
 const UNK='Not sure / other';
 let S=null,st=null,hist=[],P=[],ac=null,lock=null,endsT=null,lastStruct='';
 
-const fresh=()=>({i:0,base:0,at:null,goals:[],ot:0,bell:false,warned:false});
+const fresh=()=>({i:0,base:0,at:null,goals:[],ot:0,bell:false,warned:false,split:{}});
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.S&&j.st){S={...DEF,...j.S};st=j.st;hist=j.hist||[]}}catch(e){}
-  if(!S)S=JSON.parse(JSON.stringify(DEF));if(!st)st=fresh();S.teams.forEach(t=>t.p=t.p||[])}
+  if(!S)S=JSON.parse(JSON.stringify(DEF));if(!st)st=fresh();st.split=st.split||{};S.teams.forEach(t=>t.p=t.p||[])}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({S,st,hist:hist.slice(-80)}))}catch(e){}}
 
 function build(){P=[];const n=S.chukkas+st.ot;
   for(let c=1;c<=n;c++){
-    if(S.mid&&S.midAt>0&&S.midAt<S.len){P.push({t:'play',c,from:0,to:S.midAt});P.push({t:'mid',c,dur:S.midLen});P.push({t:'play',c,from:S.midAt,to:S.len,last:1})}
+    if(S.mid&&S.midAt>0&&S.midAt<S.len){const sp=st.split[c]??S.midAt;P.push({t:'play',c,from:0,to:sp,p1:1});P.push({t:'mid',c,dur:S.midLen});P.push({t:'play',c,from:sp,to:S.len,last:1})}
     else P.push({t:'play',c,from:0,to:S.len,last:1});
     if(c<n)P.push(S.halfAfter>0&&c===S.halfAfter&&c<S.chukkas?{t:'half',c,dur:S.halfLen}:{t:'int',c,dur:S.intLen});
   }
   P.push({t:'end',c:n});
   if(st.i>=P.length)st.i=P.length-1;
 }
-const dur=p=>p.t==='play'?(p.to-p.from)+(p.last?S.extra:0):(p.dur||0);
+const dur=p=>p.t==='play'?(p.p1?S.len-p.from:(p.to-p.from)+(p.last?S.extra:0)):(p.dur||0);
 const el=()=>st.base+(st.at?(Date.now()-st.at)/1000:0);
 const cur=()=>P[st.i];
 function fmt(s,up){s=Math.max(0,up?Math.floor(s+1e-6):Math.ceil(s-1e-6));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
@@ -251,7 +255,7 @@ const scoreOf=t=>(+S.teams[t].h||0)+st.goals.filter(g=>g.t===t).length;
 function fmtScore(x){const w=Math.floor(x),f=x-w>0.01;return (w||!f?String(w):'')+(f?'½':'')}
 
 function push(){hist.push(JSON.stringify(st));if(hist.length>150)hist.shift()}
-function recheck(){const p=cur(),e=el();st.bell=!!(p.t==='play'&&p.last&&p.from+e>=p.to);st.warned=p.t!=='play'&&p.t!=='end'&&(p.dur-e)<=S.warn}
+function recheck(){const p=cur(),e=el();st.bell=!!(p.t==='play'&&(p.last?p.from+e>=p.to:p.p1&&p.from+e>=S.midAt));st.warned=p.t!=='play'&&p.t!=='end'&&(p.dur-e)<=S.warn}
 
 /* sound */
 function ensureAC(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
@@ -270,16 +274,19 @@ function advance(){st.i=Math.min(st.i+1,P.length-1);st.base=0;st.bell=false;st.w
 function tick(){const p=cur();if(p&&st.at){const e=el();
   if(p.t==='play'){const gt=p.from+e;
     if(p.last){if(!st.bell&&gt>=p.to){st.bell=true;sound('bell');save()}if(gt>=p.to+S.extra){sound('horn');advance()}}
-    else if(gt>=p.to){sound('horn');advance()}}
+    else if(p.p1){if(!st.bell&&gt>=S.midAt){st.bell=true;sound('beep');save()}
+      if(gt>=S.len){st.split[p.c]=S.len;build();st.i+=2;st.base=gt-S.len;st.at=Date.now();st.bell=false;save();renderStatic();return}}}
   else if(p.t!=='end'){const r=p.dur-e;if(!st.warned&&S.warn>0&&r<=S.warn&&p.dur>S.warn){st.warned=true;sound('beep');save()}if(r<=0){sound('horn');advance()}}
  }render()}
 
 function toggle(){const p=cur();if(p.t==='end')return;push();
   if(st.at){st.base=el();st.at=null}else{st.at=Date.now();wake()}save();render()}
 function adjust(d){const p=cur();if(p.t==='end')return;push();let e=Math.max(0,Math.min(dur(p),el()+d));st.base=e;if(st.at)st.at=Date.now();recheck();save();render()}
+function horseChange(){const p=cur();if(p.t!=='play'||!p.p1)return;push();const gt=p.from+el();
+  st.split[p.c]=Math.min(gt,S.len);build();sound('horn');advance()}
 function goPrev(){if(st.i===0){push();st.base=0;st.at=null;recheck();save();render();return}
   push();st.i--;const p=cur();st.at=null;
-  st.base=Math.max(0,(p.t==='play'&&p.last?p.to-p.from:dur(p))-5);recheck();save();renderStatic()}
+  st.base=Math.max(0,(p.t==='play'&&(p.last||p.p1)?p.to-p.from:dur(p))-5);recheck();save();renderStatic()}
 function goNext(){if(cur().t==='end')return;push();advance()}
 function ballOut(){push();sound('horn');advance()}
 function addOT(){push();st.ot++;build();const j=P.findIndex(q=>(q.t==='int'||q.t==='half')&&q.c===S.chukkas+st.ot-1);
@@ -334,10 +341,11 @@ function renderStatic(){
   $('undo').textContent='Undo'+(hist.length?' ('+hist.length+')':'');$('undo').disabled=!hist.length;
   render()}
 function render(){const p=cur(),e=el(),run=!!st.at,c=$('clock'),go=$('go'),stt=$('stat');
-  c.className='';$('out').style.display='none';$('field').classList.remove('xt');$('endBox').style.display='none';go.style.display='';go.classList.remove('stopnow');
+  c.className='';$('out').style.display='none';$('hc').style.display='none';$('field').classList.remove('xt','due');$('endBox').style.display='none';go.style.display='';go.classList.remove('stopnow');
   if(p.t==='play'){const gt=p.from+e;$('chk').textContent=chukName(p.c);
-    $('sub').textContent=S.mid&&S.midAt<S.len?(p.last?'Second half of chukka':'First half · horse change at '+fmt(S.down?S.len-S.midAt:S.midAt,1)):'';
-    if(gt>S.len||(p.last&&st.bell&&gt>=S.len)){c.textContent='+'+fmt(gt-S.len,1);c.className='extra';$('sub').textContent='First bell rung · '+fmt(S.extra-(gt-S.len))+' of extra time left';$('out').style.display='';$('field').classList.add('xt')}
+    $('sub').textContent=S.mid&&S.midAt<S.len?(p.last?'Second half of chukka':'Horse change due at '+fmt(S.down?S.len-S.midAt:S.midAt,1)+', at the next stoppage'):'';
+    if(p.p1&&st.bell){$('sub').textContent='Horse change due: call it at the next stoppage';$('hc').style.display='block';$('field').classList.add('due')}
+    if(gt>S.len||(p.last&&st.bell&&gt>=S.len)){c.textContent='+'+fmt(gt-S.len,1);c.className='extra';$('sub').textContent='First bell rung · '+fmt(S.extra-(gt-S.len))+' of extra time left';$('out').style.display='block';$('field').classList.add('xt')}
     else c.textContent=S.down?fmt(S.len-gt):fmt(gt,1);
     stt.textContent=run?'Clock running':e===0&&p.from===0?'Waiting for throw-in':'Clock stopped';stt.className=run?'run':'stop';
     go.textContent=run?'Stop (whistle)':e===0?'Throw in':'Restart play';if(run)go.classList.add('stopnow')}
@@ -365,7 +373,7 @@ function saveSet(ev){ev.preventDefault();const num=(v,d)=>{const x=parseT(v);ret
     autoBreak:$('iAuto').checked,sound:$('iSnd').checked,
     teams:[0,1].map(t=>({n:$('iT'+t).value.trim()||'Team '+(t+1),c:$('iC'+t).value,h:Math.max(0,Math.round((parseFloat($('iH'+t).value)||0)*2)/2),p:$('iP'+t).value.split('\n').map(x=>x.trim()).filter(Boolean)}))};
   build();
-  let j=-1;if(old.t==='play'){j=P.findIndex(q=>q.t==='play'&&q.c===old.c&&ogt>=q.from&&ogt<(q.last?Infinity:q.to))}
+  let j=-1;if(old.t==='play'){j=P.findIndex(q=>q.t==='play'&&q.c===old.c&&ogt>=q.from&&ogt<(q.last?Infinity:q.p1&&st.split[q.c]==null?S.len:q.to))}
   else j=P.findIndex(q=>q.t===old.t&&q.c===old.c);
   if(j<0)j=P.findIndex(q=>q.c===old.c);if(j<0)j=P.length-1;
   st.i=j;const p=cur();st.base=Math.max(0,Math.min(dur(p),p.t==='play'&&ogt!=null?ogt-p.from:oe));if(st.at)st.at=Date.now();recheck();
@@ -395,7 +403,7 @@ function saveClk(ev){ev.preventDefault();const p=cur(),v=parseT($('iClk').value)
 
 /* wire */
 document.addEventListener('pointerdown',ensureAC,{passive:true});
-$('go').onclick=toggle;$('out').onclick=ballOut;$('ot').onclick=addOT;$('prev').onclick=goPrev;$('skip').onclick=goNext;
+$('go').onclick=toggle;$('hc').onclick=horseChange;$('out').onclick=ballOut;$('ot').onclick=addOT;$('prev').onclick=goPrev;$('skip').onclick=goNext;
 $('setc').onclick=openClk;$('clock').onclick=openClk;
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>adjust(+b.dataset.a));
 $('g0').onclick=()=>openGoal(0,null);$('g1').onclick=()=>openGoal(1,null);$('cGoal').onclick=()=>$('ovGoal').classList.remove('on');$('copy').onclick=copyResult;$('m0').onclick=()=>unGoal(0);$('m1').onclick=()=>unGoal(1);
