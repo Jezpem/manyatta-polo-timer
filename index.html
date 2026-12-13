@@ -73,6 +73,7 @@ header button{flex:none}
 #go{min-height:76px;font:800 30px/1 "Barlow Condensed",sans-serif;background:var(--ink);color:var(--bg);border:0}
 #go.stopnow{background:var(--red);color:#fff}
 #hc{background:var(--gold);color:#1b1300;border:0;font:800 24px/1 "Barlow Condensed",sans-serif;min-height:64px;display:none}
+#hc.early{background:var(--card);color:var(--ink);border:2px solid var(--gold);font-size:20px;min-height:52px}
 .field.due{box-shadow:0 0 0 5px var(--gold) inset}
 #out{background:var(--gold);color:#1b1300;border:0;font:800 22px/1 "Barlow Condensed",sans-serif;min-height:58px;display:none}
 #endBox{display:none;gap:8px}
@@ -170,7 +171,7 @@ input[type=color]{padding:4px}
   </div>
   <h3>Mid-chukka horse change</h3>
   <span class="chk"><input id="iMid" type="checkbox"> Break in each chukka to change horses</span>
-  <p class="hint">At this time a warning sounds and the clock keeps running. Tap "Horse change now" at the next stoppage to start the break.</p>
+  <p class="hint">At this time a warning sounds and the clock keeps running. "Horse change now" starts the break whenever you tap it, before or after this time.</p>
   <div class="grid">
     <label>Horse change due at (m:ss)<input id="iMidAt" inputmode="decimal"></label>
     <label>Break length (m:ss)<input id="iMidLen" inputmode="decimal"></label>
@@ -346,7 +347,8 @@ function render(){const p=cur(),e=el(),run=!!st.at,c=$('clock'),go=$('go'),stt=$
   c.className='';$('out').style.display='none';$('hc').style.display='none';$('field').classList.remove('xt','due');$('endBox').style.display='none';go.style.display='';go.classList.remove('stopnow');
   if(p.t==='play'){const gt=p.from+e;$('chk').textContent=chukName(p.c);
     $('sub').textContent=S.mid&&S.midAt<S.len?(p.last?'Second half of chukka':'Horse change due at '+fmt(S.down?S.len-S.midAt:S.midAt,1)+', at the next stoppage'):'';
-    if(p.p1&&st.bell){$('sub').textContent='Horse change due: call it at the next stoppage';$('hc').style.display='block';$('field').classList.add('due')}
+    if(p.p1){$('hc').style.display='block';$('hc').classList.toggle('early',!st.bell)}
+    if(p.p1&&st.bell){$('sub').textContent='Horse change due: call it at the next stoppage';$('field').classList.add('due')}
     if(gt>S.len||(p.last&&st.bell&&gt>=S.len)){c.textContent='+'+fmt(gt-S.len,1);c.className='extra';$('sub').textContent='First bell rung · '+fmt(S.extra-(gt-S.len))+' of extra time left';$('out').style.display='block';$('field').classList.add('xt')}
     else c.textContent=S.down?fmt(S.len-gt):fmt(gt,1);
     stt.textContent=run?'Clock running':e===0&&p.from===0?'Waiting for throw-in':'Clock stopped';stt.className=run?'run':'stop';
