@@ -49,7 +49,8 @@ header button{flex:none}
 #stat{font:700 18px/1.2 "Barlow Condensed",sans-serif;letter-spacing:.02em;min-height:22px}
 #stat.run{color:#9df0b5}#stat.stop{color:#ffd2d7}
 #ends{background:var(--gold);color:#1b1300;font:800 16px/1 "Barlow Condensed",sans-serif;padding:6px 10px;border-radius:8px;display:none;width:max-content;margin:8px auto 0}
-.ctl .row button{padding:8px 4px;white-space:nowrap}
+.ctl .row button{padding:8px 2px;white-space:nowrap;font-size:15px}
+#pz{border:2px solid var(--ink)}#pz.on{background:var(--red);color:#fff;border-color:var(--red)}
 .tl{display:flex;gap:2px;margin-top:14px;height:16px}
 .tl i{display:block;position:relative;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}
 .tl i.b{background:rgba(255,255,255,.12)}.tl i.m{background:rgba(242,194,48,.35)}
@@ -58,6 +59,12 @@ header button{flex:none}
 .tl i.m b{background:var(--gold)}
 #next{font-size:14px;opacity:.85;margin-top:8px;min-height:20px}
 </style>
+<style>
+.mt{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin:0 0 10px}
+.mt select{width:100%;font:700 18px/1.1 "Barlow Condensed",Barlow,sans-serif;min-height:48px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);border-top:6px solid var(--tc,#888);background:var(--card);color:var(--ink)}
+.mt span{font:800 18px/1 "Barlow Condensed",sans-serif;color:var(--mut)}
+</style>
+<section class="mt" aria-label="Teams"><select id="mt0" aria-label="Team 1"></select><span>v</span><select id="mt1" aria-label="Team 2"></select></section>
 <section class="field" id="field">
   <div id="chk">Chukka 1</div>
   <div id="sub"></div>
@@ -88,7 +95,7 @@ header button{flex:none}
   <div class="row" id="endBox"><button id="ot">Add extra chukka (tie)</button></div>
   <div class="cap">Roll the clock back or forward</div>
   <div class="row">
-    <button data-a="-10">Back 10s</button><button data-a="-1">Back 1s</button><button data-a="1">Fwd 1s</button><button data-a="10">Fwd 10s</button>
+    <button data-a="-10">Back 10s</button><button data-a="-1">Back 1s</button><button id="pz">Pause</button><button data-a="1">Fwd 1s</button><button data-a="10">Fwd 10s</button>
   </div>
   <div class="row">
     <button id="prev">◀ Previous</button><button id="setc">Set clock</button><button id="skip">Next ▶</button>
@@ -137,7 +144,7 @@ td.tot{font:800 22px/1 "Barlow Condensed",sans-serif}
   <ol id="scr"></ol>
   <div class="row" style="margin-top:14px"><button id="copy">Copy result</button></div>
 </section>
-<footer>Manyatta Polo Club · Kenya</footer>
+<footer>Manyatta Polo Club · Kenya · version 14 Dec 2026</footer>
 </div>
 
 <style>
@@ -259,7 +266,7 @@ const brkName=p=>p.t==='mid'?'Horse change':p.t==='half'?'Half-time':'Interval';
 const scoreOf=t=>(+S.teams[t].h||0)+st.goals.filter(g=>g.t===t).length;
 function fmtScore(x){const w=Math.floor(x),f=x-w>0.01;return (w||!f?String(w):'')+(f?'½':'')}
 
-function push(){hist.push(JSON.stringify(st));if(hist.length>150)hist.shift()}
+function push(){hist.push(JSON.stringify({st,S}));if(hist.length>150)hist.shift()}
 function recheck(){const p=cur(),e=el();st.bell=!!(p.t==='play'&&(p.last?p.from+e>=p.to:p.p1&&p.from+e>=S.midAt));st.warned=p.t!=='play'&&p.t!=='end'&&(p.dur-e)<=S.warn}
 
 /* sound */
@@ -314,11 +321,11 @@ function goal(t,pl,c,tm){const p=cur();push();
   save();renderStatic();
   const b=$('ends');b.style.display='block';clearTimeout(endsT);endsT=setTimeout(()=>b.style.display='none',6000)}
 function unGoal(t){for(let k=st.goals.length-1;k>=0;k--)if(st.goals[k].t===t){push();st.goals.splice(k,1);save();renderStatic();return}}
-function undo(){const s=hist.pop();if(!s)return;st=JSON.parse(s);build();save();renderStatic()}
+function undo(){const s=hist.pop();if(!s)return;const o=JSON.parse(s);if(o.st&&o.S){st=o.st;S=o.S}else st=o;st.split=st.split||{};build();save();renderStatic()}
 function newMatch(){push();st=fresh();build();save();renderStatic()}
 
 /* render */
-function renderStatic(){
+function renderStatic(){fillMT();
   for(const t of [0,1]){const T=S.teams[t];$('t'+t).style.setProperty('--tc',T.c);$('n'+t).textContent=T.n;
     $('h'+t).textContent=+T.h?'Started on '+fmtScore(+T.h):'';$('s'+t).textContent=fmtScore(scoreOf(t));
     $('m'+t).disabled=!st.goals.some(g=>g.t===t)}
@@ -361,7 +368,8 @@ function render(){const p=cur(),e=el(),run=!!st.at,c=$('clock'),go=$('go'),stt=$
   else{$('chk').textContent=brkName(p);$('sub').textContent='After '+(p.t==='mid'?'first half of ':'')+(p.c>S.chukkas?'extra chukka':'chukka '+p.c);
     c.textContent=fmt(p.dur-e);c.className='brk';stt.textContent=run?'Break running':'Break paused';stt.className=run?'run':'stop';
     $('endb').style.display='block';$('endb').textContent='End '+brkName(p).toLowerCase();
-    go.textContent=run?'Pause break':'Start break'}
+    go.textContent=run?'Pause break':(e>0?'Resume break':'Start break')}
+  {const z=$('pz');z.disabled=p.t==='end';z.textContent=run?'Pause':(p.t==='play'&&e===0?'Start':'Resume');z.classList.toggle('on',run)}
   const n=P[st.i+1];$('next').textContent=n?(n.t==='play'?'Next: '+(n.from>0?'resume ':'')+chukName(n.c).replace(/ of \d+/,''):n.t==='end'?'Next: full time':'Next: '+brkName(n)+' ('+fmt(n.dur,1)+')'):'';
   const bar=document.querySelector('#tl b');if(bar){const d=dur(p);bar.style.width=(d?Math.min(100,e/d*100):0)+'%'}
 }
@@ -386,6 +394,15 @@ function saveSet(ev){ev.preventDefault();const num=(v,d)=>{const x=parseT(v);ret
   st.i=j;const p=cur();st.base=Math.max(0,Math.min(dur(p),p.t==='play'&&ogt!=null?ogt-p.from:oe));if(st.at)st.at=Date.now();recheck();
   lastStruct='';save();$('ovSet').classList.remove('on');renderStatic()}
 
+const teamH=n=>ROST[n]?ROST[n].reduce((a,x)=>a+x[1],0):null;
+function fillMT(){[0,1].forEach(t=>{const s=$('mt'+t),cur=S.teams[t].n;s.textContent='';
+  if(!ROST[cur])s.add(new Option(cur==='Home'||cur==='Away'?'Choose team…':cur,'__cur'));
+  Object.keys(ROST).forEach(n=>s.add(new Option(n,n)));s.value=ROST[cur]?cur:'__cur';s.style.setProperty('--tc',S.teams[t].c)})}
+function pickTeam(t,n){if(!ROST[n])return;push();
+  S.teams[t]={n,c:TCOL[Object.keys(ROST).indexOf(n)%TCOL.length],h:0,p:ROST[n].map(x=>x[0])};
+  const a=teamH(S.teams[0].n),b=teamH(S.teams[1].n);
+  if(a!=null&&b!=null){const d=Math.round(Math.abs(a-b)*2)/2;S.teams[0].h=a<b?d:0;S.teams[1].h=b<a?d:0}
+  save();renderStatic()}
 function loadPair(a,b){[a,b].forEach((n,t)=>{if(!n||!ROST[n])return;$('sel'+t).value=n;$('iT'+t).value=n;$('iP'+t).value=ROST[n].map(x=>x[0]).join('\n');
     $('iC'+t).value=TCOL[Object.keys(ROST).indexOf(n)%TCOL.length]});
   const a0=$('sel0').value,b0=$('sel1').value;if(ROST[a0]&&ROST[b0]){const h=n=>ROST[n].reduce((s,x)=>s+x[1],0),d=Math.round(Math.abs(h(a0)-h(b0))*2)/2;
@@ -410,11 +427,11 @@ function saveClk(ev){ev.preventDefault();const p=cur(),v=parseT($('iClk').value)
 
 /* wire */
 document.addEventListener('pointerdown',ensureAC,{passive:true});
-$('go').onclick=toggle;$('hc').onclick=horseChange;$('endb').onclick=()=>{if(cur().t!=='play'&&cur().t!=='end'){push();sound('horn');advance()}};$('out').onclick=ballOut;$('ot').onclick=addOT;$('prev').onclick=goPrev;$('skip').onclick=goNext;
+$('go').onclick=toggle;$('pz').onclick=toggle;$('hc').onclick=horseChange;$('endb').onclick=()=>{if(cur().t!=='play'&&cur().t!=='end'){push();sound('horn');advance()}};$('out').onclick=ballOut;$('ot').onclick=addOT;$('prev').onclick=goPrev;$('skip').onclick=goNext;
 $('setc').onclick=openClk;$('clock').onclick=openClk;
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>adjust(+b.dataset.a));
 $('g0').onclick=()=>openGoal(0,null);$('g1').onclick=()=>openGoal(1,null);$('cGoal').onclick=()=>$('ovGoal').classList.remove('on');$('copy').onclick=copyResult;$('m0').onclick=()=>unGoal(0);$('m1').onclick=()=>unGoal(1);
-$('undo').onclick=undo;
+$('undo').onclick=undo;$('mt0').onchange=e=>pickTeam(0,e.target.value);$('mt1').onchange=e=>pickTeam(1,e.target.value);
 {let rt=null;const rb=$('rst');rb.onclick=()=>{if(rb.classList.contains('arm')){clearTimeout(rt);rb.classList.remove('arm');rb.textContent='Reset';newMatch();return}
   rb.classList.add('arm');rb.textContent='Tap again';rt=setTimeout(()=>{rb.classList.remove('arm');rb.textContent='Reset'},3000)}}$('newm').onclick=newMatch;
 $('setBtn').onclick=openSet;$('cSet').onclick=()=>$('ovSet').classList.remove('on');$('fSet').onsubmit=saveSet;
